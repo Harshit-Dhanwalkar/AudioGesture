@@ -54,7 +54,8 @@ void usage(const char *exe) {
                "  keys: l low-light boost (auto/on/off)   v bars/mirrored   d show tracking ROI"
                "   c calibrate pose\n"
                "  h help   p pitch on/off   e effects on/off   w phase-aligned grains   x pan "
-               "on/off   s segment length   t temporal denoise   r record WAV   q/Esc quit\n",
+               "on/off   s segment length   t temporal denoise   r record WAV   q/Esc quit\n"
+               "  1-9 load preset   shift+1-9 save preset (presets/preset<N>.ini)\n",
                exe);
 }
 
@@ -272,20 +273,11 @@ int main(int argc, char **argv) {
   // Settings from last run (calibration, segment length, toggles)
   const std::string settingsPath = Settings::defaultPath();
   Settings st;
-  st.load(settingsPath);
-  mapper.applySettings(st);
-  bool calibrated = st.calibrated;
-  if (st.gridStyle == 1) {
-    grid.cycleStyle();
-  }
-  if (dnn) {
-    dnn->enhancer().useTemporal = st.temporalDenoise;
-    dnn->enhancer().setMode(st.boostMode == 1   ? LowLightEnhancer::Mode::On
-                            : st.boostMode == 2 ? LowLightEnhancer::Mode::Off
-                                                : LowLightEnhancer::Mode::Auto);
-  }
+  bool calibrated = false;
 
-  auto saveSettings = [&] {
+  // Pull everything live (mapper, grid style, denoise/boost mode) into `st`, shape every save
+  // (plain settings file or a numbered preset) writes out
+  auto syncSettingsFromState = [&] {
     mapper.storeSettings(st);
     st.calibrated = calibrated;
     st.gridStyle = grid.style() == SpectrumGrid::Style::Mirrored ? 1 : 0;
@@ -296,6 +288,29 @@ int main(int argc, char **argv) {
                      : md == LowLightEnhancer::Mode::Off ? 2
                                                          : 0;
     }
+  };
+
+  // Push a just-loaded `st` (plain settings file or a preset) out to mapper, grid and denoise/boost
+  // mode - inverse of syncSettingsFromState
+  auto applyLoadedSettings = [&] {
+    mapper.applySettings(st);
+    calibrated = st.calibrated;
+    if ((grid.style() == SpectrumGrid::Style::Mirrored) != (st.gridStyle == 1)) {
+      grid.cycleStyle();
+    }
+    if (dnn) {
+      dnn->enhancer().useTemporal = st.temporalDenoise;
+      dnn->enhancer().setMode(st.boostMode == 1   ? LowLightEnhancer::Mode::On
+                              : st.boostMode == 2 ? LowLightEnhancer::Mode::Off
+                                                  : LowLightEnhancer::Mode::Auto);
+    }
+  };
+
+  st.load(settingsPath);
+  applyLoadedSettings();
+
+  auto saveSettings = [&] {
+    syncSettingsFromState();
     st.save(settingsPath);
   };
 
@@ -419,6 +434,27 @@ int main(int argc, char **argv) {
     }
     if (k == 't' && dnn) {
       dnn->enhancer().useTemporal = !dnn->enhancer().useTemporal;
+    }
+    if (k >= '1' && k <= '9') {
+      Settings ps;
+      if (ps.load(Settings::presetPath(k - '0'))) {
+        st = ps;
+        applyLoadedSettings();
+        std::printf("loaded preset %d\n", k - '0');
+      } else {
+        std::printf("no preset %d saved yet (shift+%d to save one)\n", k - '0', k - '0');
+      }
+    }
+    // Shifted digits: !@#$%^&*( = shift+1..9 on a standard layout. Saving is deliberate, two-finger
+    // action; a bare digit only ever loads, so you can't overwrite a preset by mis-tapping same key
+    // you use to switch to it
+    static const std::string kShiftDigits = "!@#$%^&*(";
+    if (const auto pos = kShiftDigits.find(char(k)); pos != std::string::npos) {
+      const int slot = int(pos) + 1;
+      syncSettingsFromState();
+      if (st.save(Settings::presetPath(slot))) {
+        std::printf("saved preset %d\n", slot);
+      }
     }
   }
 

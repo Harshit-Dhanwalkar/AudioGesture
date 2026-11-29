@@ -52,9 +52,9 @@ int main() {
     for (const auto &l : helpLines()) {
       all += l + "\n";
     }
-    for (const char *k :
-         {"w phase", "x pan", "c calibrate", "p pitch", "e effects", "s segment", "v bars",
-          "r record", "l low-light", "t denoise", "d show", "q / Esc", "pinch", "upside down"}) {
+    for (const char *k : {"w phase", "x pan", "c calibrate", "p pitch", "e effects", "s segment",
+                          "v bars", "r record", "l low-light", "t denoise", "d show", "q / Esc",
+                          "pinch", "upside down", "load preset", "save preset"}) {
       CHECK(all.find(k) != std::string::npos);
     }
   }

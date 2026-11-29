@@ -94,6 +94,8 @@ CCs.
 | `t`       | Temporal denoise (part of boost) on/off                                                                                                                              |
 | `r`       | Start / stop recording what you hear to `recordings/*.wav`                                                                                                           |
 | `d`       | Show tracker's search windows                                                                                                                                        |
+| `1`-`9`   | Load preset *N* (no-op with a message if that slot has nothing saved yet)                                                                                           |
+| shift+`1`-`9` (`!@#$%^&*(`) | Save the current settings as preset *N*, overwriting it if it already exists       
 | `q` / Esc | Quit                                                                                                                                                                 |
 
 ## Recording, settings, drop-outs
@@ -105,6 +107,12 @@ CCs.
 - **Settings survive restarts**: your calibration (`c`), segment length, pitch, denoise, low-light mode
   and grid style are saved on quit to `~/.config/audiogesture/settings.ini` (`$XDG_CONFIG_HOME` is honoured).
   Plain `key = value` lines; bad values are ignored or clamped.
+- **Presets**: the same settings shape can be saved to nine named slots instead of just the one
+  file - `shift+1`..`shift+9` saves the current state (calibration, segment length, every
+  toggle) to `~/.config/audiogesture/presets/preset<N>.ini`, and the bare digit `1`..`9` loads it
+  back instantly, so switching between a couple of hand setups or mix styles doesn't mean
+  re-calibrating or re-toggling each time. A digit with nothing saved to it yet just prints a
+  message; it never silently resets you to defaults.
 - **Short drop-outs are bridged**: if tracker loses a hand for less than 0.4 s, grid and audio stay
   where they were instead of flickering; after that grid hides and next sighting snaps into place.
 
@@ -165,7 +173,7 @@ make test-asan     # same under AddressSanitizer + UBSan
 | `test_threaded`     | newest-wins hand-over between tracking and UI threads, frame/state stay paired, end of stream, clean shutdown (also run under TSan in CI)                                                                                                      |
 | `test_grid`         | bars stay inside trapezium / triangle / inverted / twisted quad                                                                                                                                                                                |
 | `test_recorder`     | recorded WAV equals what engine played, bit for bit; double start/stop and bad paths are safe                                                                                                                                                  |
-| `test_settings`     | save/load round trip, clamping, garbage lines ignored                                                                                                                                                                                          |
+| `test_settings`     | save/load round trip, clamping, garbage lines ignored, preset paths distinct per slot and clamp out-of-range slots, existingPresetSlots reports only what was actually saved                                                                  |
 | `test_tracker`      | models load on this OpenCV, no phantom hands on black or noise frames; if `tests/data/hand.jpg` exists a real hand must be found                                                                                                               |
 
 ## How tracker works

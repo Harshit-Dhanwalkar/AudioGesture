@@ -61,17 +61,46 @@ void Settings::clamp() {
   gridStyle = std::clamp(gridStyle, 0, 1);
 }
 
-std::string Settings::defaultPath() {
+namespace {
+std::string configDir() {
   namespace fs = std::filesystem;
   if (const char *x = std::getenv("XDG_CONFIG_HOME"); x && *x) {
-    return (fs::path(x) / "audiogesture" / "settings.ini").string();
+    return (fs::path(x) / "audiogesture").string();
   }
 
   if (const char *h = std::getenv("HOME"); h && *h) {
-    return (fs::path(h) / ".config" / "audiogesture" / "settings.ini").string();
+    return (fs::path(h) / ".config" / "audiogesture").string();
   }
 
-  return "audiogesture-settings.ini";
+  return "";
+}
+} // namespace
+
+std::string Settings::defaultPath() {
+  namespace fs = std::filesystem;
+  const std::string dir = configDir();
+
+  return dir.empty() ? "audiogesture-settings.ini" : (fs::path(dir) / "settings.ini").string();
+}
+
+std::string Settings::presetPath(int slot) {
+  namespace fs = std::filesystem;
+  slot = std::clamp(slot, 1, 9);
+  const std::string dir = configDir();
+  const std::string name = "preset" + std::to_string(slot) + ".ini";
+
+  return dir.empty() ? name : (fs::path(dir) / "presets" / name).string();
+}
+
+std::vector<int> Settings::existingPresetSlots() {
+  std::vector<int> out;
+  for (int slot = 1; slot <= 9; ++slot) {
+    if (std::ifstream(presetPath(slot))) {
+      out.push_back(slot);
+    }
+  }
+
+  return out;
 }
 
 bool Settings::load(const std::string &path) {
