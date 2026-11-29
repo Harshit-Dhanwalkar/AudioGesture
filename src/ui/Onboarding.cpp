@@ -32,15 +32,17 @@ std::vector<std::string> helpLines() {
       "",
       "c calibrate (hold pose 3 s) p pitch from height   e effects on/off",
       "s segment length            v bars/mirrored       r record WAV",
-      "w phase-aligned grains      l low-light boost     x pan from hand position on/off"
+      "w phase-aligned grains      l low-light boost     x pan from hand position on/off",
       "d show tracking boxes       t denoise",
+      "1-9 load preset             shift+1-9 save preset",
       "h or ? this help            q / Esc quit",
   };
 }
 
 void drawHelp(cv::Mat &view) {
   const auto lines = helpLines();
-  const int lh = 22, pad = 16;
+  const int lh = 22;
+  const int pad = 16;
   auto width = [](const std::string &t) {
     int base = 0;
     return cv::getTextSize(t, cv::FONT_HERSHEY_SIMPLEX, 0.5, 1, &base).width;
