@@ -29,6 +29,7 @@ add_library(audiogesture_core STATIC
   src/ui/SpectrumGrid.cpp
   src/vision/HandTrace.cpp
   src/vision/HandTracker.cpp
+  src/vision/SkinBlobs.cpp
   src/vision/SkinHandTracker.cpp)
 target_include_directories(audiogesture_core PUBLIC include ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(audiogesture_core PUBLIC
@@ -50,7 +51,7 @@ target_link_libraries(hand_probe PRIVATE audiogesture_core)
 # Tests: `make test`  (= cmake --build build && ctest --test-dir build)
 if(AUDIOGESTURE_BUILD_TESTS)
   enable_testing()
-  set(AG_TESTS test_audio_engine test_biquad test_recorder test_settings test_mapper test_spectrum test_stretch test_pan test_enhancer test_grid test_handedness test_latency test_onboarding test_osc test_threaded test_trace test_tracker)
+  set(AG_TESTS test_audio_engine test_biquad test_recorder test_settings test_mapper test_spectrum test_stretch test_pan test_skin test_enhancer test_grid test_handedness test_latency test_onboarding test_osc test_threaded test_trace test_tracker)
   foreach(t ${AG_TESTS})
     add_executable(${t} tests/${t}.cpp)
     target_link_libraries(${t} PRIVATE audiogesture_core)

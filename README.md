@@ -125,7 +125,11 @@ make run AUDIO=audio/file_example_WAV_2MG.wav        # or: build/audiogesture fi
 ```
 
 `make help` lists everything (`clean`, `distclean`, `rebuild`, `probe`, `test`, `test-asan`).
-Without models app says so and falls back to old skin-colour tracker (`--skin` forces it).
+Without models app says so and falls back to old skin-colour tracker (`--skin` forces it). That
+fallback matches each frame's blobs to whichever hand they are nearest to rather than just
+re-sorting by position, so hands crossing or an area ranking flip (a hand opening/closing can
+cause one) doesn't swap which hand is which; positions are then smoothed per hand with the same
+One-Euro filter the neural tracker uses, so results are less jittery without adding noticeable lag.
 
 Camera capture, low-light enhancement and both neural-net passes run on a worker thread (`ThreadedHandSource`), so the
 window, spectrum and audio control keep running at display rate while tracking takes 20-60 ms per frame; the HUD shows
@@ -157,7 +161,7 @@ make test-asan     # same under AddressSanitizer + UBSan
 | `test_trace`        | hand-trace record/replay round trip, malformed lines skipped, real-time pacing; mapper invariants on a scripted pull-together, 20 fuzzed sessions (dropouts, pinches, upside-down hands) and every `tests/data/*.trace`                        |
 | `test_stretch`      | time-stretch steadiness: level flutter of stretched tones/voiced signal with WSOLA vs plain overlap-add, level preserved, reverse and pitch shift, silence stays silent |
 | `test_pan`          | equal-power pan law (gainL^2+gainR^2 == 1, centre = unity, hard left/right silences the other channel), hands' horizontal centre maps to pan, dead zone, pan off keeps centre, held while a hand is lost                                        |
-| `test_latency`      | engine uses well under 50 % of the callback budget (prints the real figure), a gain gesture is audible within 150 ms but smoothed, hand data reaches the UI within a few ms                                                                    |
+| `test_skin`         | skin-colour fallback tracker's camera-free logic: blob extraction from synthetic masks (biggest discs found, tiny specks ignored, capped at two), left/right identity kept against previous positions through a near-swap/crossing, one hand lost picks nearest slot, lone hand with no history defaults to the old convention |
 | `test_threaded`     | newest-wins hand-over between tracking and UI threads, frame/state stay paired, end of stream, clean shutdown (also run under TSan in CI)                                                                                                      |
 | `test_grid`         | bars stay inside trapezium / triangle / inverted / twisted quad                                                                                                                                                                                |
 | `test_recorder`     | recorded WAV equals what engine played, bit for bit; double start/stop and bad paths are safe                                                                                                                                                  |
