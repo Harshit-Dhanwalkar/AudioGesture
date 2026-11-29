@@ -1,6 +1,8 @@
 #include "audiogesture/vision/GestureTracker.h"
+#include "audiogesture/vision/SkinBlobs.h"
 
 #include <algorithm>
+#include <chrono>
 #include <iostream>
 #include <opencv2/core.hpp>
 #include <opencv2/core/mat.hpp>
@@ -32,6 +34,17 @@ bool SkinHandTracker::poll(HandState &out) {
     return false;
   }
 
+  // Frame-rate-independent smoothing needs real elapsed time, same pattern as
+  // CameraHandSource::poll() uses for neural tracker
+  const auto now = std::chrono::steady_clock::now();
+  double dt = 1.0 / 30.0;
+  if (haveLastT_) {
+    dt = std::chrono::duration<double>(now - lastT_).count();
+  }
+  lastT_ = now;
+  haveLastT_ = true;
+  dt = std::clamp(dt, 1e-3, 0.25);
+
   // Mirror so moving user's right hand moves right on screen
   cv::flip(raw, frame_, 1);
 
@@ -60,52 +73,68 @@ bool SkinHandTracker::poll(HandState &out) {
   cv::morphologyEx(mask_, mask_, cv::MORPH_OPEN, k);
   cv::dilate(mask_, mask_, k);
 
-  // Two largest blobs = hands
-  // Centroid via image moments
-  std::vector<std::vector<cv::Point>> contours;
-  cv::findContours(mask_, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+  // Contour/centroid extraction itself lives in SkinBlobs.{h,cpp} so it's unit-testable without
+  // a camera; here we just also draw debug overlay for anything big enough to qualify
+  std::vector<std::vector<cv::Point>> contoursForOverlay;
+  cv::findContours(mask_, contoursForOverlay, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
   const double minArea = 0.005 * frame_.cols * frame_.rows;
-  std::vector<std::pair<double, cv::Point2f>> blobs;
-  for (const auto &c : contours) {
-    double a = cv::contourArea(c);
-    if (a < minArea) {
-      continue;
+  for (const auto &c : contoursForOverlay) {
+    if (cv::contourArea(c) >= minArea) {
+      cv::polylines(frame_, c, true, cv::Scalar(0, 255, 0), 1);
     }
-
-    cv::Moments m = cv::moments(c);
-    if (m.m00 <= 0) {
-      continue;
-    }
-
-    blobs.push_back({a, {float(m.m10 / m.m00), float(m.m01 / m.m00)}});
-    cv::polylines(frame_, c, true, cv::Scalar(0, 255, 0), 1);
   }
 
-  std::sort(blobs.begin(), blobs.end(), [](auto &a, auto &b) { return a.first > b.first; });
-  if (blobs.size() > 2) {
-    blobs.resize(2);
+  const auto blobsWithArea = findSkinBlobs(mask_, 0.005, 2);
+  std::vector<cv::Point2f> blobs;
+  blobs.reserve(blobsWithArea.size());
+  for (const auto &ba : blobsWithArea) {
+    blobs.push_back(ba.second);
   }
+
+  // Which blob (if any) is which hand: matched to whichever hand it was last seen nearest to, not
+  // just re-sorted by area/x each frame, so area fluctuation or hands briefly crossing doesn't flip
+  // left/right
+  const HandAssignment assign =
+      assignBlobsToHands(blobs, haveLeft_, prevLeft_, haveRight_, prevRight_);
 
   out = HandState{};
   out.aspect = float(frame_.cols) / float(frame_.rows);
-  auto norm = [&](cv::Point2f p) {
-    Hand h;
-    h.valid = true;
-    h.x = p.x / frame_.cols;
-    h.y = p.y / frame_.rows;
-    return h;
-  };
+  const bool nowLeft = assign.left >= 0;
+  const bool nowRight = assign.right >= 0;
 
-  if (blobs.size() == 2) {
-    cv::Point2f a = blobs[0].second, b = blobs[1].second;
-    if (a.x > b.x) {
-      std::swap(a, b);
+  // A slot that just (re)acquired a hand after not having one resets its filters, so smoothing
+  // doesn't drag new position toward wherever stale history left off (same reasoning as neural
+  // tracker resetting a track's filters when it starts a new track)
+  if (nowLeft) {
+    const cv::Point2f p = blobs[size_t(assign.left)];
+    if (!haveLeft_) {
+      leftX_.reset();
+      leftY_.reset();
     }
-    out.left = norm(a);
-    out.right = norm(b);
-  } else if (blobs.size() == 1) {
-    out.right = norm(blobs[0].second); // Single hand drives pitch + direction only
+
+    const float sx = leftX_(p.x, float(dt));
+    const float sy = leftY_(p.y, float(dt));
+    out.left.valid = true;
+    out.left.x = sx / frame_.cols;
+    out.left.y = sy / frame_.rows;
+    prevLeft_ = p; // Identity matching next frame uses raw centroid, not smoothed one
   }
+  haveLeft_ = nowLeft;
+
+  if (nowRight) {
+    const cv::Point2f p = blobs[size_t(assign.right)];
+    if (!haveRight_) {
+      rightX_.reset();
+      rightY_.reset();
+    }
+    const float sx = rightX_(p.x, float(dt));
+    const float sy = rightY_(p.y, float(dt));
+    out.right.valid = true;
+    out.right.x = sx / frame_.cols;
+    out.right.y = sy / frame_.rows;
+    prevRight_ = p;
+  }
+  haveRight_ = nowRight;
 
   return true;
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <chrono>
 #include <memory>
 #include <opencv2/core.hpp>
 #include <opencv2/core/mat.hpp>
@@ -8,6 +9,8 @@
 #include <opencv2/opencv.hpp>
 #include <opencv2/videoio.hpp>
 #include <vector>
+
+#include "audiogesture/vision/OneEuroFilter.h"
 
 namespace cv {
 class CascadeClassifier;
@@ -64,4 +67,16 @@ private:
   bool haveFace_ = false;
   std::vector<cv::Rect> faces_;
   int frameNo_ = 0;
+
+  // Identity continuity (assignBlobsToHands) and per-slot temporal smoothing (OneEuroFilter): raw
+  // blob centroids are noisy frame to frame, especially for a thresholding tracker in imperfect
+  // light
+  bool haveLeft_ = false;
+  bool haveRight_ = false;
+  // pixels, pre-smoothing
+  cv::Point2f prevLeft_{0.f, 0.f};
+  cv::Point2f prevRight_{0.f, 0.f};
+  OneEuroFilter leftX_, leftY_, rightX_, rightY_;
+  std::chrono::steady_clock::time_point lastT_{};
+  bool haveLastT_ = false;
 };
